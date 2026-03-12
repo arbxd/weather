@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simultaneous Weather Fetch</title>
+    <style>
+        :root {
+            --bg-color: #f3f4f6;
+            --card-bg: #ffffff;
+            --text-main: #1f2937;
+            --text-muted: #6b7280;
+            --error-color: #ef4444;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            color: var(--text-main);
+            margin-bottom: 30px;
+        }
+
+        /* --- Loading Spinner --- */
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #e5e7eb;
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            display: none; /* Hidden by default */
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* --- Error State --- */
+        .error-message {
+            color: var(--error-color);
+            background: #fee2e2;
+            padding: 15px 20px;
+            border-radius: 8px;
+            border: 1px solid #f87171;
+            display: none; /* Hidden by default */
+            max-width: 400px;
+            text-align: center;
+        }
+
+        /* --- Weather Cards Container --- */
+        .weather-container {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+            max-width: 900px;
+        }
+
+        /* --- Individual Card Styling --- */
+        .weather-card {
+            background-color: var(--card-bg);
+            border-radius: 16px;
+            padding: 25px;
+            width: 220px;
+            text-align: center;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s ease;
+        }
+
+        .weather-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .city-name {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: var(--text-main);
+            margin: 0 0 10px 0;
+        }
+
+        .weather-emoji {
+            font-size: 4rem;
+            margin: 10px 0;
+        }
+
+        .temperature {
+            font-size: 2rem;
+            font-weight: bold;
+            color: var(--text-main);
+            margin: 10px 0;
+        }
+
+        .condition {
+            font-size: 1rem;
+            color: var(--text-muted);
+            margin: 0;
+        }
+
+        /* Utility classes */
+        .hidden { display: none !important; }
+        .visible { display: flex !important; }
+    </style>
+</head>
+<body>
+
+    <h1>Current Weather Forecast</h1>
+
+    <div id="loader" class="spinner visible"></div>
+    <div id="error-message" class="error-message hidden"></div>
+    <div id="weather-container" class="weather-container hidden"></div>
+
+    <script>
+        // 1. Define the cities with their coordinates (Open-Meteo requires lat/lon)
+        const cities = [
+            { name: "Tokyo", lat: 35.6895, lon: 139.6917 },
+            { name: "London", lat: 51.5085, lon: -0.1257 },
+            { name: "New York", lat: 40.7128, lon: -74.0060 }
+        ];
+
+        // 2. Helper to map Open-Meteo WMO weather codes to emojis and text
+        function getWeatherDetails(code) {
+            const wmoCodes = {
+                0: { text: "Clear sky", emoji: "☀️" },
+                1: { text: "Mainly clear", emoji: "🌤️" },
+                2: { text: "Partly cloudy", emoji: "⛅" },
+                3: { text: "Overcast", emoji: "☁️" },
+                45: { text: "Fog", emoji: "🌫️" },
+                48: { text: "Depositing rime fog", emoji: "🌫️" },
+                51: { text: "Light drizzle", emoji: "🌦️" },
+                53: { text: "Moderate drizzle", emoji: "🌦️" },
+                55: { text: "Dense drizzle", emoji: "🌧️" },
+                61: { text: "Slight rain", emoji: "🌧️" },
+                63: { text: "Moderate rain", emoji: "🌧️" },
+                65: { text: "Heavy rain", emoji: "🌧️" },
+                71: { text: "Slight snow", emoji: "❄️" },
+                73: { text: "Moderate snow", emoji: "❄️" },
+                75: { text: "Heavy snow", emoji: "❄️" },
+                95: { text: "Thunderstorm", emoji: "⛈️" }
+            };
+            
+            // Fallback for unmapped codes
+            return wmoCodes[code] || { text: "Unknown", emoji: "🌍" };
+        }
+
+        // 3. Main fetching function
+        async function fetchWeather() {
+            const loader = document.getElementById('loader');
+            const errorContainer = document.getElementById('error-message');
+            const weatherContainer = document.getElementById('weather-container');
+
+            try {
+                // Create an array of fetch Promises
+                const fetchPromises = cities.map(city => {
+                    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current_weather=true`;
+                    return fetch(url).then(response => {
+                        if (!response.ok) throw new Error(`Failed to fetch data for ${city.name}`);
+                        return response.json();
+                    });
+                });
+
+                // Wait for ALL promises to resolve simultaneously
+                const results = await Promise.all(fetchPromises);
+
+                // Hide loader, show container
+                loader.classList.replace('visible', 'hidden');
+                weatherContainer.classList.replace('hidden', 'visible');
+
+                // Render the cards
+                results.forEach((data, index) => {
+                    const city = cities[index];
+                    const current = data.current_weather;
+                    const details = getWeatherDetails(current.weathercode);
+
+                    const card = document.createElement('div');
+                    card.className = 'weather-card';
+                    card.innerHTML = `
+                        <h2 class="city-name">${city.name}</h2>
+                        <div class="weather-emoji">${details.emoji}</div>
+                        <div class="temperature">${current.temperature}°C</div>
+                        <p class="condition">${details.text}</p>
+                    `;
+                    weatherContainer.appendChild(card);
+                });
+
+            } catch (error) {
+                console.error("Error fetching weather:", error);
+                // Hide loader, show error
+                loader.classList.replace('visible', 'hidden');
+                errorContainer.classList.replace('hidden', 'visible');
+                errorContainer.innerText = "Oops! We couldn't fetch the weather data right now. Please try again later.";
+            }
+        }
+
+        // Initialize fetch on load
+        // Simulated network delay to show off the cool spinner
+        setTimeout(fetchWeather, 800);
+        
+    </script>
+</body>
+</html>
